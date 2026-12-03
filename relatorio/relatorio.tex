@@ -1,0 +1,245 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{booktabs,graphicx,float,amsmath,xcolor}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage[colorlinks=true,linkcolor=black,urlcolor=blue!60!black,citecolor=black]{hyperref}
+\renewcommand{\figurename}{Figura}
+\renewcommand{\tablename}{Tabela}
+\renewcommand{\refname}{Referências}
+\renewcommand{\contentsname}{Sumário}
+\renewcommand{\abstractname}{Resumo}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+\input{numeros.tex}
+\newcommand{\tabela}[1]{\resizebox{\linewidth}{!}{\input{tabelas/#1.tex}}}
+
+\title{\textbf{Os inscritos do ENEM 2023 podem ser reidentificados?}\\[0.3em]
+\large A técnica de Rocher, Hendrickx e de Montjoye (2019), com o código dos autores,\\ aplicada aos microdados do INEP}
+\author{Vinicius Testa Passos\\ \small Ponderada · Privacidade de dados · Inteli}
+\date{dezembro de 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent Repetimos a análise de Rocher, Hendrickx e de Montjoye (2019) nos microdados do ENEM 2023. A população
+é formada pelos \N{} inscritos que fizeram a prova em Roraima, e o quase-identificador tem \NumQI{} atributos que um
+vizinho ou colega conhece. Ajustada só numa amostra de 1\% (\nAmostra{} registros) com o código oficial dos autores
+(\texttt{CorrectMatch}), a cópula gaussiana estima \unicCopula{} de únicos na população, contra \unicPop{} reais, \unicAmostra{}
+na amostra e \unicIndep{} num modelo com atributos independentes. A unicidade individual $\xi$ separa bem quem é
+único (AUC \AucAula{}; \AucArtigo{} no protocolo do artigo), mas a correção $\kappa$ é otimista: entre os registros
+com $\kappa \geq 0{,}95$, só \PrecAula{} são de fato únicos. O risco de publicar a base é alto: o ENEM publica 100\% dos
+inscritos, e \unicPop{} deles são únicos com atributos de conhecimento comum. Com a escolaridade dos pais, a unicidade
+chega a \unicDoze{}.
+\end{abstract}
+
+\section{A base escolhida e a justificativa}
+
+Os \textbf{microdados do ENEM 2023} do INEP atendem aos três requisitos do enunciado.
+\begin{itemize}
+\item \textbf{São públicos.} O INEP os publica em transparência ativa, sem cadastro (\texttt{download.inep.gov.br}).
+O pacote tem 549\,MB, e o CSV tem 3.933.955 linhas.
+\item \textbf{Trazem registros individuais.} É uma linha por inscrito, e a inscrição real é trocada por um número
+sequencial.
+\item \textbf{Trazem atributos que alguém conhece de outra pessoa:} faixa etária (ano a ano entre 17 e 25 anos),
+sexo, cor/raça, estado civil, município da prova, tipo de escola, situação e ano de conclusão do ensino médio, língua
+estrangeira escolhida e número de pessoas na casa. No mesmo registro estão as \textbf{cinco notas}, a presença
+nas provas e a \textbf{renda familiar}, que são o que uma reidentificação expõe.
+\end{itemize}
+
+O próprio INEP reconhece o risco. O Leia-me de 2023 cita a LGPD: dado anonimizado é aquele cujo titular não pode ser
+identificado ``considerando a utilização de meios técnicos razoáveis'' (art.~5º, III), e ``a lei não define
+objetivamente o que são esforços razoáveis''. Por isso, desde 2020, a idade exata virou faixa etária, e saíram
+\texttt{CO\_ESCOLA}, os municípios de nascimento e de residência e os participantes de provas com poucos inscritos. Em
+2024, o INEP passou a separar participantes e resultados em arquivos sem chave de ligação. \textbf{2023 é a última
+edição em que o perfil, as notas e a renda estão na mesma linha.} Este trabalho mede o risco que restou depois das
+medidas de 2020.
+
+\textbf{População.} Tratamos como população os \N{} inscritos que fizeram a prova em Roraima. É a menor UF do exame, o
+que mantém a execução do notebook em poucos minutos. O ENEM \emph{não} é uma amostra: o arquivo traz todos os
+inscritos. O sorteio de 1\% reproduz o experimento do artigo, em que o atacante só tem uma fração da população.
+
+\textbf{Cuidado ético.} Nenhuma etapa associa registro a pessoa, cruza a base com outra fonte ou mostra um
+registro real com seus atributos. Todas as saídas são agregadas. O ataque individual (Seção~\ref{sec:kappa}) é
+ilustrado com um perfil sintético sorteado do modelo.
+
+\section{O quase-identificador}
+
+Escolhemos atributos que um conhecido sabe e que não são, eles mesmos, sensíveis: faixa etária, sexo, município da
+prova, cor/raça, tipo de escola, situação do ensino médio, ano de conclusão, estado civil, língua estrangeira e
+número de pessoas na casa (Q005). São \NumQI{} atributos. Notas, presença e renda ficam de fora porque são o que o
+atacante quer descobrir. Escolaridade da mãe e do pai, nacionalidade e dependência administrativa da escola entram
+só na análise com mais atributos (Seção~\ref{sec:atrib}). Valores ausentes são tratados como uma categoria, porque é
+isso que o atacante vê.
+
+\section{Método: o código dos autores, com quatro adaptações}
+
+Usamos o \texttt{pycorrectmatch}, que chama o \texttt{CorrectMatch.jl}~1.4.1 (Julia~1.13). O ajuste segue o artigo:
+\begin{itemize}
+\item as marginais vêm das frequências na amostra;
+\item cada correlação $\sigma_{ij}$ é escolhida por bisseção, até que a informação mútua ajustada de 10 mil pares
+simulados coincida com a da amostra, e a matriz é projetada nas semidefinidas positivas;
+\item a população sintética é sorteada com \texttt{rand(G, N)};
+\item $q(x)$ é a média de 100 posições aleatórias da célula do registro, integradas pelo método de Genz.
+\end{itemize}
+Daí saem $\xi(x)=(1-q)^{n-1}$ e $\kappa(x)=[1-(1-q)^n]/(n\,q)$.
+
+Adaptamos o código em quatro pontos:
+\begin{enumerate}
+\item \textbf{Codificação pelo posto de frequência.} O código monta cada marginal com as contagens em ordem
+decrescente. A entrada por \texttt{DataFrame}, porém, numera as categorias em ordem alfabética, e com isso o modelo
+atribui a frequência de uma categoria a outra. Recodificamos cada coluna pelo posto de frequência na amostra e
+conferimos que as marginais da população sintética reproduzem as da amostra.
+\item \textbf{Reprodutibilidade.} Fixamos a semente do gerador do Julia antes de cada ajuste, de cada sorteio e de cada
+registro.
+\item \textbf{Um único $q(x)$ por registro.} $\xi$ e $\kappa$ saem do mesmo $q$, e não de dois sorteios separados.
+\item \textbf{Paralelismo.} Os ajustes rodam em threads. Como o Genz em Fortran não é seguro em threads, $q(x)$ é
+calculado em processos separados.
+\end{enumerate}
+Na base ADULT da aula, o mesmo código dá \AdultReal{} de únicos reais, \AdultCopula{} pela cópula (aula: 62,6\%) e
+\AdultIndep{} pelo modelo independente (aula: 86,9\%). No desenvolvimento, deu também AUC 0,860 e 197 registros com
+$\kappa\geq0{,}95$, dos quais 77,2\% únicos (aula: 0,855, 197 e 76,6\%).
+
+\section{Unicidade estimada $\times$ real}
+
+\begin{table}[H]\centering
+\caption{Fração de únicos na população (N = \N{}), estimada a partir de uma amostra de 1\% (\nAmostra{} inscritos).}
+\begin{minipage}{0.62\linewidth}\tabela{unicidade}\end{minipage}
+\end{table}
+
+A amostra sugere que quase todos são únicos (\unicAmostra{}), mas só \precRegra{} dos únicos na amostra são únicos na
+população. A regra ``achei um registro igual, então é a pessoa'' erra em dois de cada três casos, e é nisso que se
+apoia o argumento de que publicar uma amostra protege. A cópula, ajustada só nos \nAmostra{} registros, chega a
+\unicCopula{}, perto da verdade (\unicPop{}). O modelo independente, que ignora as dependências entre atributos, erra
+por mais de 30 pontos.
+
+\textbf{Robustez.} A Tabela~\ref{tab:rob} e a Figura~\ref{fig:rob} repetem o experimento com 8 amostras por fração. O
+erro absoluto médio é de \MaeUm{} com 1\% e \MaeCinco{} com 5\%, contra \MaeIndepUm{} do modelo independente. O erro é
+um \emph{viés} positivo e estável (\VieisUm{}), não ruído: aumentar a amostra não o reduz. A Seção~\ref{sec:atrib}
+mostra de onde ele vem.
+
+\begin{table}[H]\centering
+\caption{Unicidade estimada em 8 sorteios por fração (verdade: \unicPop{}).}\label{tab:rob}
+\tabela{robustez}
+\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.78\linewidth]{figuras/robustez.pdf}
+\caption{Cada ponto é um sorteio. A linha é a unicidade real da população.}\label{fig:rob}
+\end{figure}
+
+\section{Avaliação de $\kappa$}\label{sec:kappa}
+
+Avaliamos $\xi$ e $\kappa$ em dois protocolos. No da aula, usamos os registros da própria amostra. No do artigo,
+usamos 300 registros da população fora da amostra. \foraSemCodigo{} da população fora da amostra tem alguma categoria
+ausente da amostra e fica sem $q(x)$.
+
+\begin{table}[H]\centering
+\caption{Desempenho de $\xi$ e $\kappa$. A verdade é $\kappa_{\text{real}} = 1/m$, em que $m$ é o tamanho da classe na população.}
+\tabela{avaliacao}
+\end{table}
+
+\textbf{O modelo ordena bem.} A AUC de $\xi$ para prever quem é único é \AucAula{} na amostra e \AucArtigo{} fora dela,
+dentro da faixa do artigo (0,84 a 0,97). Em três sorteios, a média é \AucRep{}~$\pm$~\AucRepDp{}.
+
+\textbf{O modelo é otimista em $\kappa$.} Entre os registros com $\kappa \geq 0{,}95$, \PrecAula{} são de fato únicos
+(\PrecRep{}~$\pm$~\PrecRepDp{} em três sorteios). Isso é o dobro da regra ``único na amostra'' (\precRegra{}), mas
+abaixo do artigo (5,26\% de falsas descobertas nos EUA). O $\kappa$ médio estimado é \KestAula{}, contra \KrealAula{}
+real. A calibração (Tabela~\ref{tab:cal}, Figura~\ref{fig:cal}) mostra a mesma superestimação em todas as faixas, como
+na aula.
+
+\begin{table}[H]\centering
+\caption{Calibração de $\kappa$ nos registros da amostra.}\label{tab:cal}
+\begin{minipage}{0.75\linewidth}\tabela{calibracao}\end{minipage}
+\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.48\linewidth]{figuras/calibracao.pdf}
+\caption{$\kappa$ estimado $\times$ real, por faixa, em 3 amostras de 1\%. Os números indicam os registros em cada faixa.}\label{fig:cal}
+\end{figure}
+
+\textbf{O ataque.} Na amostra de 1\%, \NkAula{} registros têm $\kappa \geq 0{,}95$. \NotaExpostaK{} deles trazem as
+notas (o inscrito esteve presente), e todos trazem a faixa de renda familiar. Quem conhece os \NumQI{} atributos de um
+desses inscritos encontra o registro e lê notas e renda com a confiança que o modelo indica. No ENEM real não há
+sorteio: o arquivo traz todos os inscritos, então quem é único na população é reidentificado com certeza.
+
+\section{Mais atributos}\label{sec:atrib}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.8\linewidth]{figuras/atributos.pdf}
+\caption{Unicidade real e estimada (amostra de 1\%) conforme os atributos entram no quase-identificador.}\label{fig:atr}
+\end{figure}
+
+A unicidade cresce rapidamente com cada atributo conhecido (Figura~\ref{fig:atr}). Com a escolaridade dos pais (12
+atributos), \unicDoze{} dos inscritos são únicos; com 14, \unicQuatorze{}. A cópula acompanha a verdade com erro
+médio de \maeCurva{}, contra \maeCurvaIndep{} do modelo independente. A diferença aparece quando entra o \emph{ano de
+conclusão}: a verdade passa de 2,8\% para 6,0\%, e a cópula, de 3,6\% para 16,3\%. O ano de conclusão depende de
+forma determinística da situação do ensino médio (quem ainda cursa não tem ano). Uma cópula gaussiana com correlações
+par a par não reproduz essa regra e gera combinações impossíveis, que inflam a unicidade. Esse é o viés da
+Tabela~\ref{tab:rob}, e ele faz o modelo errar \emph{para o lado do risco}.
+
+\section{Efeito das generalizações}
+
+\begin{table}[H]\centering
+\caption{Generalizações cumulativas do quase-identificador. G0: original. G1: faixa etária em 6 grupos. G2: +
+município como capital/interior. G3: + ano de conclusão em 4 grupos. G4: + pessoas na casa com teto em 6. G5: + sem
+município. ``Classes $<$ 5'' é a fração da população que viola o 5-anonimato. ``$\kappa \geq 0{,}95$'' é a fração da
+amostra acima desse limiar.}
+\tabela{generalizacoes}
+\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.78\linewidth]{figuras/generalizacoes.pdf}
+\caption{Unicidade real e estimada em cada cenário.}
+\end{figure}
+
+Agrupar a idade (G1) e o ano de conclusão (G3) são as medidas mais eficazes. Somadas às demais, levam a unicidade de
+\unicRealGA{} para \unicRealGF{} e a fração da amostra com $\kappa\geq0{,}95$ de \kAltoGA{} para \kAltoGF{}. Mesmo
+assim, no cenário mais agressivo, \kCincoGF{} da população continua em classes com menos de 5 pessoas. A cópula
+acompanha a queda em todos os cenários, o que permite usá-la \emph{antes} de publicar, para escolher a generalização.
+
+\section{O que isso diz sobre o risco de publicar a base}
+
+\begin{enumerate}
+\item \textbf{Publicar só uma amostra não protege.} Com 1\% dos inscritos, o modelo estima a unicidade da população
+e aponta quais registros são únicos (AUC $\approx$ 0,9). O argumento ``pode ser qualquer outro inscrito'' não se
+sustenta.
+\item \textbf{O ENEM nem é amostra.} Como o arquivo traz 100\% dos inscritos, \unicPop{} deles são reidentificáveis com
+certeza por quem conhece os \NumQI{} atributos. \kmenorCincoPop{} estão em grupos com menos de 5 pessoas. Com a
+escolaridade dos pais, \unicDoze{} são únicos. Uma reidentificação expõe as notas e a renda familiar, que é dado
+pessoal sensível no sentido prático, ainda que não na letra do art.~5º, II da LGPD.
+\item \textbf{As medidas de 2020 não bastam.} Trocar idade por faixa etária pouco adianta quando as faixas são anuais
+justamente onde estão quase todos os inscritos (17 a 25 anos). O município da prova e o questionário socioeconômico
+completam o quase-identificador. Diante do critério do ``esforço razoável'' da LGPD, um modelo que roda em minutos num
+computador comum, com código público, é um meio técnico razoável.
+\item \textbf{A separação de 2024 resolve parte do problema.} Sem chave entre perfil e notas, o atacante não lê as
+notas. Mas o arquivo de participantes ainda junta o perfil à renda e ao questionário, e a unicidade medida aqui vale
+para ele.
+\item \textbf{Recomendações:} generalizar idade, município e ano de conclusão até um limiar de $\kappa$ escolhido
+antes da publicação; exigir $k$-anonimato no quase-identificador; e, para usos que não precisam do registro
+individual, publicar dados sintéticos ou tabelas com privacidade diferencial, as tecnologias de aprimoramento de
+privacidade (PETs) discutidas pelo Reglab.
+\end{enumerate}
+
+\textbf{Limitações.} A população é uma UF pequena, e a amostra de 1\% tem só \nAmostra{} registros, o que aumenta a
+variância (a versão com o Tocantins, de tamanho igual ao da ADULT, está prevista no notebook). Foi analisada uma só
+edição. O código oficial ordena as categorias por frequência, enquanto o artigo descreve uma ordem sorteada. As
+marginais usadas são só categóricas. A cópula gaussiana não captura regras determinísticas entre atributos e, por
+isso, superestima a unicidade e $\kappa$. Para quem publica, esse é um erro conservador.
+
+\begin{thebibliography}{9}\small
+\bibitem{rocher} Rocher, L.; Hendrickx, J. M.; de Montjoye, Y.-A. Estimating the success of re-identifications in
+incomplete datasets using generative models. \emph{Nature Communications} 10, 3069, 2019.
+\bibitem{cm} Rocher, L. et al. \texttt{CorrectMatch.jl} 1.4.1 e \texttt{pycorrectmatch}.
+\url{https://github.com/imperial-aisp/CorrectMatch.jl}, \url{https://github.com/imperial-aisp/pycorrectmatch}.
+\bibitem{inep} INEP. Microdados do Enem 2023 e Leia-me. Brasília, 2024.
+\bibitem{lgpd} Brasil. Lei nº 13.709/2018 (Lei Geral de Proteção de Dados Pessoais).
+\bibitem{reglab} Reglab. Tecnologias de aprimoramento de privacidade (PETs) na inteligência artificial: desafios e
+oportunidades. \url{https://reglab.com.br/tecnologias-de-aprimoramento-de-privacidade-pets-na-inteligencia-artificial-desafios-e-oportunidades/}.
+\bibitem{sweeney} Sweeney, L. Simple demographics often identify people uniquely. Carnegie Mellon University, 2000.
+\end{thebibliography}
+
+\end{document}

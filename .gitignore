@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+dados/brutos/
+relatorio/*.aux
+relatorio/*.log
+relatorio/*.out
+# material da disciplina e artigo (não redistribuir; ver links no README)
+lab-0312.zip
+aula_reidentificacao_amostras.pdf
+s41467-019-10933-3.pdf
+microdados_enem_2023.zip
